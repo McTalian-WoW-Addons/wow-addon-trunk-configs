@@ -43,6 +43,10 @@ always sorted first and mirrored into every locale file. Rename it to the releas
 
 ### `check-locale-changes` (pre-push, and CI)
 
+The pre-push action passes `--allow-next`, so a leftover `next` region is only a warning there and
+can be pushed (and a PR opened) before the release version is known. CI should run the script
+without the flag, where a leftover `next` fails.
+
 Compares `enUS.lua` with a base ref (default `origin/main`; only the end state is judged, not
 individual commits).
 
@@ -70,11 +74,11 @@ In CI the base ref and tags must be available, so check out with full history an
 - uses: actions/checkout@<sha>
   with:
     fetch-depth: 0
-- run: trunk actions run check-locale-changes
+- run: uv run --no-project .trunk/plugins/wbt-configs/scripts/check_locale_changes/check_locale_changes.py
 ```
 
-Pass a different base ref by invoking the script directly (`--base-ref`, `--locale-dir`,
-`--latest-tag`).
+CI invokes the script directly (without `--allow-next`) so a leftover `next` region fails. Other
+flags: `--base-ref`, `--locale-dir`, `--latest-tag`.
 
 ## Development
 

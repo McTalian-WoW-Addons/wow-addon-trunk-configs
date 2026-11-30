@@ -7,7 +7,8 @@ not commit by commit.
 
 Fails (exit 1) when:
   1. A `--#region next` placeholder region remains in enUS.lua. It must be
-     renamed to the release version before merging/releasing.
+     renamed to the release version before merging/releasing. With
+     --allow-next (used by the pre-push action) this is only a warning.
   2. Keys are new compared to the base ref and:
        a. the top versioned region is not greater than the latest release tag, or
        b. the new keys are not all inside the top region.
@@ -62,6 +63,11 @@ def parse_args():
         "--latest-tag",
         default=None,
         help="Override the latest release tag (default: highest X.Y.Z tag)",
+    )
+    parser.add_argument(
+        "--allow-next",
+        action="store_true",
+        help="Only warn (instead of failing) when `--#region next` remains",
     )
     return parser.parse_args()
 
@@ -130,7 +136,7 @@ def active_values(entries):
     return {k: v for k, v, _r, commented in entries if not commented}
 
 
-def check(base_text, head_text, other_locales, latest_version):
+def check(base_text, head_text, other_locales, latest_version, allow_next=False):
     """Pure check. Returns (errors, warnings).
 
     other_locales: dict locale file name -> text of the non-enUS locale files.
@@ -145,7 +151,7 @@ def check(base_text, head_text, other_locales, latest_version):
 
     # 1. Placeholder region must not remain.
     if PLACEHOLDER_REGION in head_regions:
-        errors.append(
+        (warnings if allow_next else errors).append(
             f"`--#region {PLACEHOLDER_REGION}` remains in {REFERENCE_FILE}; "
             "rename it to the release version (e.g. `--#region 1.41.0`)."
         )
@@ -255,7 +261,9 @@ def main():
     print(f"check_locale_changes: {rel_path} vs {args.base_ref}")
     print(f"  latest release tag: {'.'.join(map(str, latest)) if latest else 'none'}")
 
-    errors, warnings = check(base_text, head_text, other_locales, latest)
+    errors, warnings = check(
+        base_text, head_text, other_locales, latest, allow_next=args.allow_next
+    )
     for message in warnings:
         print(f"WARNING: {message}")
     for message in errors:

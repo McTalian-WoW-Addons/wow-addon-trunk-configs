@@ -55,6 +55,20 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("--#region next", errors[0])
 
+    def test_next_region_allowed_only_warns(self):
+        head = enus(("next", [("C", "c")]), ("1.40.0", [("A", "a"), ("B", "b")]))
+        errors, warnings = c.check(BASE, head, {}, TAG, allow_next=True)
+        self.assertEqual(errors, [])
+        self.assertTrue(any("--#region next" in w for w in warnings))
+
+    def test_allow_next_still_fails_other_checks(self):
+        head = enus(
+            ("next", [("C", "c")]), ("1.40.0", [("A", "a"), ("B", "b"), ("D", "d")])
+        )
+        errors, _ = c.check(BASE, head, {}, TAG, allow_next=True)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('"D"', errors[0])
+
     def test_top_region_not_greater_than_tag_fails(self):
         head = enus(("1.40.0", [("A", "a"), ("B", "b"), ("C", "c")]))
         errors, _ = c.check(BASE, head, {}, TAG)
@@ -129,7 +143,7 @@ class CliTests(unittest.TestCase):
         run(tmp, "commit", "-qam", "change")
         return loc
 
-    def invoke(self, tmp, loc):
+    def invoke(self, tmp, loc, *extra):
         return subprocess.run(
             [
                 sys.executable,
@@ -138,6 +152,7 @@ class CliTests(unittest.TestCase):
                 loc,
                 "--base-ref",
                 "main",
+                *extra,
             ],
             cwd=tmp,
             capture_output=True,
@@ -163,6 +178,17 @@ class CliTests(unittest.TestCase):
             result = self.invoke(tmp, loc)
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn("ruRU.lua", result.stdout)
+
+    def test_cli_allow_next(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            head = enus(("next", [("C", "c")]), ("1.40.0", [("A", "a"), ("B", "b")]))
+            ru = locale(
+                ("next", [("C", "c", False)]),
+                ("1.40.0", [("A", "ру", True), ("B", "b", False)]),
+            )
+            loc = self.make_repo(tmp, head, ru)
+            self.assertEqual(self.invoke(tmp, loc).returncode, 1)
+            self.assertEqual(self.invoke(tmp, loc, "--allow-next").returncode, 0)
 
     def test_cli_bad_base_ref_exits_2(self):
         with tempfile.TemporaryDirectory() as tmp:
