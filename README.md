@@ -50,13 +50,13 @@ without the flag, where a leftover `next` fails.
 Compares `enUS.lua` with a base ref (default `origin/main`; only the end state is judged, not
 individual commits).
 
-| Condition                                                                   | Result  |
-| --------------------------------------------------------------------------- | ------- |
-| `--#region next` remains in `enUS.lua`                                      | fail    |
+| Condition                                                                     | Result  |
+| ----------------------------------------------------------------------------- | ------- |
+| `--#region next` remains in `enUS.lua`                                        | fail    |
 | Keys are new vs base and the top versioned region is not > latest `X.Y.Z` tag | fail    |
-| Keys are new vs base and sit outside the top region                         | fail    |
+| Keys are new vs base and sit outside the top region                           | fail    |
 | enUS value of an existing key changed and any other locale has it uncommented | fail    |
-| enUS value changed and no locale translates it                              | warning |
+| enUS value changed and no locale translates it                                | warning |
 
 The latest tag is the highest plain `X.Y.Z` / `vX.Y.Z` tag. The version comparison only applies
 when the change adds keys, so a branch without new keys is not blocked by an already released top
