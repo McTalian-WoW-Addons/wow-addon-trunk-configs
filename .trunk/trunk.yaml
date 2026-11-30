@@ -13,6 +13,13 @@ plugins:
     - id: configs
       local: .
 
+lint:
+  ignore:
+    # Tests shell out to git/python and embed fixture strings; these are false positives.
+    - linters: [bandit, trufflehog]
+      paths:
+        - scripts/**/tests/**
+
 actions:
   disabled:
     - trunk-announce
