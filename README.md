@@ -27,6 +27,64 @@ plugins:
 
 Configs can be overridden per-repo by adding a file with the same name to `.trunk/configs/`.
 
+## Locale tooling
+
+Both tools expect the addon layout `<Addon>/locale/{index.xml,enUS.lua,<other>.lua}` with keys
+grouped in `--#region <version>` / `--#endregion` blocks, newest first.
+
+### `organize-translations` (pre-commit)
+
+Sorts every region (untranslated stubs first, then translated, alphabetically) and mirrors the
+regions and keys of `enUS.lua` into every other locale as commented-out stubs.
+
+The placeholder region `--#region next` holds keys whose release version is not known yet. It is
+always sorted first and mirrored into every locale file. Rename it to the release version
+(e.g. `--#region 1.41.0`) before merging; the next run moves the translations over.
+
+### `check-locale-changes` (pre-push, and CI)
+
+Compares `enUS.lua` with a base ref (default `origin/main`; only the end state is judged, not
+individual commits).
+
+| Condition                                                                   | Result  |
+| --------------------------------------------------------------------------- | ------- |
+| `--#region next` remains in `enUS.lua`                                      | fail    |
+| Keys are new vs base and the top versioned region is not > latest `X.Y.Z` tag | fail    |
+| Keys are new vs base and sit outside the top region                         | fail    |
+| enUS value of an existing key changed and any other locale has it uncommented | fail    |
+| enUS value changed and no locale translates it                              | warning |
+
+The latest tag is the highest plain `X.Y.Z` / `vX.Y.Z` tag. The version comparison only applies
+when the change adds keys, so a branch without new keys is not blocked by an already released top
+region. Exit codes: `0` ok, `1` check failed, `2` usage error (e.g. base ref missing).
+
+Run it by hand, optionally with another base ref:
+
+```bash
+uv run --no-project .trunk/plugins/wbt-configs/scripts/check_locale_changes/check_locale_changes.py --base-ref origin/main
+```
+
+In CI the base ref and tags must be available, so check out with full history and run the action:
+
+```yaml
+- uses: actions/checkout@<sha>
+  with:
+    fetch-depth: 0
+- run: trunk actions run check-locale-changes
+```
+
+Pass a different base ref by invoking the script directly (`--base-ref`, `--locale-dir`,
+`--latest-tag`).
+
+## Development
+
+Script tests (Python standard library `unittest`; `defusedxml` is needed for the organizer):
+
+```bash
+python3 -m unittest discover -s scripts/organize_translations/tests
+python3 -m unittest discover -s scripts/check_locale_changes/tests
+```
+
 ## Releasing
 
 Tag the repo to publish a new version of the plugin:
