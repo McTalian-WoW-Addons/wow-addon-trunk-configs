@@ -49,6 +49,11 @@ actions:
       triggers:
         - git_hooks: [pre-commit]
       run: uv run --with defusedxml --no-project .trunk/plugins/wbt-configs/scripts/organize_translations/organize_translations.py
+    - id: check-locale-changes
+      description: Check enUS.lua changes against the base ref (next region, stale translations)
+      triggers:
+        - git_hooks: [pre-push]
+      run: uv run --no-project .trunk/plugins/wbt-configs/scripts/check_locale_changes/check_locale_changes.py --allow-next
 runtimes:
   enabled:
     - go@1.25.0

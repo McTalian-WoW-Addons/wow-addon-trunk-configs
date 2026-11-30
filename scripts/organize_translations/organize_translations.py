@@ -1,7 +1,13 @@
 r"""
 organize_translations.py
 
-Sorts locale file entries within --#region / --#endregion blocks:
+Sorts locale file entries within --#region / --#endregion blocks.
+
+Region order: the placeholder region `--#region next` (for keys whose release
+version is not yet known) is always sorted first and mirrored into every locale
+file. All other regions keep the order they have in enUS.lua.
+
+Entry order within a region:
   1. Untranslated (commented-out) entries first, sorted alphabetically
   2. Translated entries next, sorted alphabetically
 
@@ -120,12 +126,30 @@ def parse_locale_file_with_regions(file_path):
     return header_lines, regions, footer_lines
 
 
+PLACEHOLDER_REGION = "next"
+
+
+def order_regions(regions):
+    """Return regions with the placeholder `next` region first.
+
+    The relative order of all other regions is preserved.
+    """
+    ordered = OrderedDict()
+    if PLACEHOLDER_REGION in regions:
+        ordered[PLACEHOLDER_REGION] = regions[PLACEHOLDER_REGION]
+    for name, translations in regions.items():
+        if name != PLACEHOLDER_REGION:
+            ordered[name] = translations
+    return ordered
+
+
 def sort_regions_by_keys(regions):
     """
-    Sort entries within each region:
+    Order regions (`next` first), then sort entries within each region:
       1. Commented-out (untranslated) entries first, alphabetically by key
       2. Active (translated) entries next, alphabetically by key
     """
+    regions = order_regions(regions)
     for region_name, translations in regions.items():
         untranslated = []
         translated = []
