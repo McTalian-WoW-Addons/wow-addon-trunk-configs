@@ -16,7 +16,11 @@ adding commented-out stubs for any missing keys.
 
 Modifies locale files in-place. Safe to run repeatedly (idempotent).
 
-Auto-detects the locale directory by scanning for **/locale/index.xml.
+Which locale directories are organized when --locale-dir is omitted:
+  - Two or more addon folders (a top-level <Name>/ holding <Name>/<Name>.toc)
+    with <Name>/locale/{index.xml,enUS.lua}: every addon locale directory is
+    organized and a per-directory result is reported.
+  - Otherwise: a single directory, found by scanning for **/locale/index.xml.
 
 Usage:
     uv run --with defusedxml --no-project organize_translations.py
@@ -27,6 +31,7 @@ import argparse
 import glob
 import os
 import re
+import sys
 from collections import OrderedDict
 
 import defusedxml.ElementTree as ET
@@ -39,7 +44,7 @@ def parse_args():
     parser.add_argument(
         "--locale-dir",
         default=None,
-        help="Path to the locale directory (auto-detected if omitted)",
+        help="Organize only this locale directory (auto-detected if omitted)",
     )
     parser.add_argument(
         "--locale-xml",
@@ -63,6 +68,27 @@ def detect_locale_dir():
     else:
         match = matches[0]
     return os.path.dirname(match)
+
+
+def discover_addon_locale_dirs(locale_xml):
+    """Return the locale dirs of a repo holding several addons, else [].
+
+    An addon folder is a top-level <Name>/ holding <Name>/<Name>.toc. Unless at
+    least two of them have both locale/enUS.lua and locale/<locale_xml>, return
+    [] so that single-addon repos keep using detect_locale_dir().
+
+    Once there are at least two, addon folders that have locale/enUS.lua but no
+    locale/<locale_xml> are returned too, so that they fail instead of being
+    skipped silently.
+    """
+    locale_dirs = [
+        os.path.join(name, "locale")
+        for name in sorted(glob.glob("*"))
+        if os.path.isfile(os.path.join(name, f"{name}.toc"))
+        and os.path.isfile(os.path.join(name, "locale", "enUS.lua"))
+    ]
+    complete = [d for d in locale_dirs if os.path.isfile(os.path.join(d, locale_xml))]
+    return locale_dirs if len(complete) >= 2 else []
 
 
 def parse_locales_xml(xml_file):
@@ -239,15 +265,9 @@ def process_locale_file(reference_regions, locale_file_path):
         f.write(updated_content)
 
 
-def main():
-    args = parse_args()
-
-    if args.locale_dir:
-        locale_dir = args.locale_dir
-    else:
-        locale_dir = detect_locale_dir()
-
-    locales_xml = os.path.join(locale_dir, args.locale_xml)
+def organize_locale_dir(locale_dir, locale_xml):
+    """Organize every locale file of one locale directory in-place."""
+    locales_xml = os.path.join(locale_dir, locale_xml)
 
     print("=" * 60)
     print("organize_translations.py")
@@ -258,7 +278,7 @@ def main():
     print()
 
     locale_files = parse_locales_xml(locales_xml)
-    print(f"Locale files found in {args.locale_xml}: {locale_files}")
+    print(f"Locale files found in {locale_xml}: {locale_files}")
 
     reference_file = "enUS.lua"
     reference_path = os.path.join(locale_dir, reference_file)
@@ -290,5 +310,47 @@ def main():
     print("Done.")
 
 
+def organize_locale_dirs(locale_dirs, locale_xml):
+    """Organize several locale directories and report a result for each.
+
+    A failing directory does not stop the others. Returns the exit code.
+    """
+    results = []
+    for locale_dir in locale_dirs:
+        try:
+            organize_locale_dir(locale_dir, locale_xml)
+            results.append((locale_dir, None))
+        except Exception as error:  # report it, then carry on with the rest
+            print(f"ERROR: {error}")
+            results.append((locale_dir, error))
+        print()
+
+    print("Results:")
+    for locale_dir, error in results:
+        print(
+            f"  OK      {locale_dir}"
+            if error is None
+            else f"  FAILED  {locale_dir}: {error}"
+        )
+    return 1 if any(error for _, error in results) else 0
+
+
+def main():
+    args = parse_args()
+
+    if args.locale_dir:
+        locale_dirs = [args.locale_dir]
+    else:
+        locale_dirs = discover_addon_locale_dirs(args.locale_xml)
+
+    if len(locale_dirs) > 1:
+        return organize_locale_dirs(locale_dirs, args.locale_xml)
+
+    organize_locale_dir(
+        locale_dirs[0] if locale_dirs else detect_locale_dir(), args.locale_xml
+    )
+    return 0
+
+
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

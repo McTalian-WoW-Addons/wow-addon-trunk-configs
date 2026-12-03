@@ -41,6 +41,18 @@ The placeholder region `--#region next` holds keys whose release version is not 
 always sorted first and mirrored into every locale file. Rename it to the release version
 (e.g. `--#region 1.41.0`) before merging; the next run moves the translations over.
 
+#### Which locale directories are organized
+
+| Case                            | Organized                                                       |
+| ------------------------------- | --------------------------------------------------------------- |
+| `--locale-dir <dir>`            | only `<dir>`                                                    |
+| Two or more addon locale dirs   | every one of them, with an `OK` / `FAILED` result per directory |
+| Otherwise (e.g. a single addon) | one directory found by searching for `**/locale/index.xml`      |
+
+An addon locale dir is `<Name>/locale/{index.xml,enUS.lua}` in a top-level folder that holds
+`<Name>/<Name>.toc`. With several of them, an addon that has `enUS.lua` but no `index.xml` is
+reported as `FAILED`; a failing directory does not stop the others, and the run exits non-zero.
+
 ### `check-locale-changes` (pre-push, and CI)
 
 The pre-push action passes `--allow-next`, so a leftover `next` region is only a warning there and
