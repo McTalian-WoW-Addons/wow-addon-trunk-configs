@@ -36,6 +36,12 @@ from collections import OrderedDict
 
 import defusedxml.ElementTree as ET
 
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
+)
+
+from addon_locales import discover_addon_locale_dirs  # noqa: E402
+
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -68,27 +74,6 @@ def detect_locale_dir():
     else:
         match = matches[0]
     return os.path.dirname(match)
-
-
-def discover_addon_locale_dirs(locale_xml):
-    """Return the locale dirs of a repo holding several addons, else [].
-
-    An addon folder is a top-level <Name>/ holding <Name>/<Name>.toc. Unless at
-    least two of them have both locale/enUS.lua and locale/<locale_xml>, return
-    [] so that single-addon repos keep using detect_locale_dir().
-
-    Once there are at least two, addon folders that have locale/enUS.lua but no
-    locale/<locale_xml> are returned too, so that they fail instead of being
-    skipped silently.
-    """
-    locale_dirs = [
-        os.path.join(name, "locale")
-        for name in sorted(glob.glob("*"))
-        if os.path.isfile(os.path.join(name, f"{name}.toc"))
-        and os.path.isfile(os.path.join(name, "locale", "enUS.lua"))
-    ]
-    complete = [d for d in locale_dirs if os.path.isfile(os.path.join(d, locale_xml))]
-    return locale_dirs if len(complete) >= 2 else []
 
 
 def parse_locales_xml(xml_file):
