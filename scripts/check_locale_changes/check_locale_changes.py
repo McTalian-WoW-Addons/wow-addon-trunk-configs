@@ -23,6 +23,12 @@ suffixes are ignored). Versions are only compared when the branch adds keys,
 so a branch that does not add keys is never blocked by an already released top
 region.
 
+Which locale directories are checked when --locale-dir is omitted:
+  - Two or more addon folders (a top-level <Name>/ holding <Name>/<Name>.toc)
+    with <Name>/locale/{index.xml,enUS.lua}: every addon locale directory is
+    checked and a per-directory result is reported.
+  - Otherwise: a single directory, found by scanning for **/locale/index.xml.
+
 Usage:
     uv run --no-project check_locale_changes.py \
         [--locale-dir MyAddon/locale] [--base-ref origin/main]
@@ -35,9 +41,16 @@ import re
 import subprocess  # nosec B404
 import sys
 
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
+)
+
+from addon_locales import discover_addon_locale_dirs  # noqa: E402
+
 PLACEHOLDER_REGION = "next"
 REFERENCE_FILE = "enUS.lua"
 IGNORED_FILES = {"main.lua", "init.lua", "load.lua"}
+LOCALE_XML = "index.xml"
 
 REGION_RE = re.compile(r"^--#region\s+(\S.*?)\s*$")
 ENDREGION_RE = re.compile(r"^--#endregion")
@@ -52,7 +65,7 @@ def parse_args():
     parser.add_argument(
         "--locale-dir",
         default=None,
-        help="Path to the locale directory (auto-detected if omitted)",
+        help="Check only this locale directory (auto-detected if omitted)",
     )
     parser.add_argument(
         "--base-ref",
@@ -210,9 +223,8 @@ def check(base_text, head_text, other_locales, latest_version, allow_next=False)
     return errors, warnings
 
 
-def main():
-    args = parse_args()
-    locale_dir = args.locale_dir or detect_locale_dir()
+def check_locale_dir(locale_dir, args):
+    """Check one locale directory against the base ref. Returns the exit code."""
     reference_path = os.path.join(locale_dir, REFERENCE_FILE)
 
     top = git("rev-parse", "--show-toplevel", cwd=locale_dir)
@@ -273,6 +285,50 @@ def main():
         return 1
     print(f"OK ({len(warnings)} warning(s)).")
     return 0
+
+
+def check_locale_dirs(locale_dirs, args):
+    """Check several locale directories and report a result for each.
+
+    A failing directory does not stop the others. Returns the highest exit code.
+    """
+    results = []
+    for locale_dir in locale_dirs:
+        try:
+            if not os.path.isfile(os.path.join(locale_dir, LOCALE_XML)):
+                raise FileNotFoundError(f"no {LOCALE_XML}")
+            code = check_locale_dir(locale_dir, args)
+            reason = f"exit code {code}" if code else None
+        except Exception as error:  # report it, then carry on with the rest
+            print(f"ERROR: {locale_dir}: {error}")
+            code, reason = 1, str(error)
+        results.append((locale_dir, code, reason))
+        print()
+
+    print("Results:")
+    for locale_dir, code, reason in results:
+        print(
+            f"  FAILED  {locale_dir}: {reason}" if code else f"  OK      {locale_dir}"
+        )
+    return max(code for _, code, _ in results)
+
+
+def main():
+    args = parse_args()
+
+    if args.locale_dir:
+        locale_dirs = [args.locale_dir]
+    else:
+        locale_dirs = discover_addon_locale_dirs(LOCALE_XML)
+
+    if len(locale_dirs) > 1:
+        # stderr (git failures) and stdout must stay in order per directory.
+        sys.stdout.reconfigure(line_buffering=True)
+        return check_locale_dirs(locale_dirs, args)
+
+    return check_locale_dir(
+        locale_dirs[0] if locale_dirs else detect_locale_dir(), args
+    )
 
 
 if __name__ == "__main__":

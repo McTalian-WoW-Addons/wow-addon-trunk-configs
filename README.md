@@ -70,6 +70,15 @@ individual commits).
 | enUS value of an existing key changed and any other locale has it uncommented | fail    |
 | enUS value changed and no locale translates it                                | warning |
 
+#### Which locale directories are checked
+
+The same rule as [for organizing](#which-locale-directories-are-organized): `--locale-dir <dir>`
+checks only `<dir>`; with two or more addon locale dirs every one of them is checked against the same
+base ref and flags, with an `OK` / `FAILED` result per directory; otherwise one directory is found
+by searching for `**/locale/index.xml`. With several addons, one that has `enUS.lua` but no
+`index.xml` is reported as `FAILED`; a failing directory does not stop the others, and the run exits
+with the highest exit code of any directory.
+
 The latest tag is the highest plain `X.Y.Z` / `vX.Y.Z` tag. The version comparison only applies
 when the change adds keys, so a branch without new keys is not blocked by an already released top
 region. Exit codes: `0` ok, `1` check failed, `2` usage error (e.g. base ref missing).
