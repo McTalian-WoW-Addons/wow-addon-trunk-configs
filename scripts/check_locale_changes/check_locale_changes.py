@@ -16,6 +16,11 @@ Fails (exit 1) when:
      locale has an uncommented (i.e. translated) entry for it. The translation
      is now stale; comment it out (or re-translate it) in the same change.
 
+With --token-region (repos that write new keys under `--#region @project-version@`
+and let the release fill in the version) rules 1 and 2 are skipped: the token
+region is neither a leftover placeholder nor a version, and the new-key placement
+is checked elsewhere (`wbt locale check`). Rule 3 still applies.
+
 Warns (exit 0) when a key's enUS value changed and no locale translates it.
 
 The "latest release tag" is the highest `X.Y.Z` / `vX.Y.Z` tag (pre-release
@@ -81,6 +86,12 @@ def parse_args():
         "--allow-next",
         action="store_true",
         help="Only warn (instead of failing) when `--#region next` remains",
+    )
+    parser.add_argument(
+        "--token-region",
+        action="store_true",
+        help="New keys live under `--#region @project-version@`: skip the `next` "
+        "and new-key region rules (1 and 2), keep the stale-translation rule (3)",
     )
     return parser.parse_args()
 
@@ -149,7 +160,14 @@ def active_values(entries):
     return {k: v for k, v, _r, commented in entries if not commented}
 
 
-def check(base_text, head_text, other_locales, latest_version, allow_next=False):
+def check(
+    base_text,
+    head_text,
+    other_locales,
+    latest_version,
+    allow_next=False,
+    token_region=False,
+):
     """Pure check. Returns (errors, warnings).
 
     other_locales: dict locale file name -> text of the non-enUS locale files.
@@ -163,7 +181,7 @@ def check(base_text, head_text, other_locales, latest_version, allow_next=False)
     head_region_of = {k: r for k, _v, r, c in head_entries if not c}
 
     # 1. Placeholder region must not remain.
-    if PLACEHOLDER_REGION in head_regions:
+    if not token_region and PLACEHOLDER_REGION in head_regions:
         (warnings if allow_next else errors).append(
             f"`--#region {PLACEHOLDER_REGION}` remains in {REFERENCE_FILE}; "
             "rename it to the release version (e.g. `--#region 1.41.0`)."
@@ -184,7 +202,7 @@ def check(base_text, head_text, other_locales, latest_version, allow_next=False)
     )
 
     # 2. New keys: top versioned region > latest tag; all new keys in top region.
-    if new_keys:
+    if new_keys and not token_region:
         top_region = head_regions[0] if head_regions else None
         top_version = parse_version(top_region) if top_region else None
         if top_version and latest_version and top_version <= latest_version:
@@ -274,7 +292,12 @@ def check_locale_dir(locale_dir, args):
     print(f"  latest release tag: {'.'.join(map(str, latest)) if latest else 'none'}")
 
     errors, warnings = check(
-        base_text, head_text, other_locales, latest, allow_next=args.allow_next
+        base_text,
+        head_text,
+        other_locales,
+        latest,
+        allow_next=args.allow_next,
+        token_region=args.token_region,
     )
     for message in warnings:
         print(f"WARNING: {message}")

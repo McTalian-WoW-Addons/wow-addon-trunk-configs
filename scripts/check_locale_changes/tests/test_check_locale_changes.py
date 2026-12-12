@@ -70,6 +70,23 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn('"D"', errors[0])
 
+    def test_token_region_skips_region_rules(self):
+        head = enus(
+            ("@project-version@", [("C", "c")]),
+            ("next", [("D", "d")]),
+            ("v1.40.0", [("A", "a"), ("B", "b")]),
+        )
+        self.assertEqual(len(c.check(BASE, head, {}, TAG)[0]), 2)
+        errors, _ = c.check(BASE, head, {}, TAG, token_region=True)
+        self.assertEqual(errors, [])
+
+    def test_token_region_keeps_stale_translation_rule(self):
+        head = enus(("1.40.0", [("A", "a2"), ("B", "b")]))
+        ru = locale(("1.40.0", [("A", "ру", True), ("B", "b", False)]))
+        errors, _ = c.check(BASE, head, {"ruRU.lua": ru}, TAG, token_region=True)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("ruRU.lua", errors[0])
+
     def test_top_region_not_greater_than_tag_fails(self):
         head = enus(("1.40.0", [("A", "a"), ("B", "b"), ("C", "c")]))
         errors, _ = c.check(BASE, head, {}, TAG)
@@ -190,6 +207,23 @@ class CliTests(unittest.TestCase):
             loc = self.make_repo(tmp, head, ru)
             self.assertEqual(self.invoke(tmp, loc).returncode, 1)
             self.assertEqual(self.invoke(tmp, loc, "--allow-next").returncode, 0)
+
+    def test_cli_token_region(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            head = enus(
+                ("@project-version@", [("C", "c")]),
+                ("v1.40.5", [("D", "d")]),
+                ("1.40.0", [("A", "a"), ("B", "b")]),
+            )
+            ru = locale(
+                ("@project-version@", [("C", "c", False)]),
+                ("v1.40.5", [("D", "d", False)]),
+                ("1.40.0", [("A", "ру", True), ("B", "b", False)]),
+            )
+            loc = self.make_repo(tmp, head, ru)
+            self.assertEqual(self.invoke(tmp, loc).returncode, 1)
+            result = self.invoke(tmp, loc, "--token-region")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_cli_bad_base_ref_exits_2(self):
         with tempfile.TemporaryDirectory() as tmp:

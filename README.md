@@ -99,7 +99,12 @@ In CI the base ref and tags must be available, so check out with full history an
 ```
 
 CI invokes the script directly (without `--allow-next`) so a leftover `next` region fails. Other
-flags: `--base-ref`, `--locale-dir`, `--latest-tag`.
+flags: `--base-ref`, `--locale-dir`, `--latest-tag`, `--token-region`.
+
+`--token-region` is for repos that write new keys under `--#region @project-version@` (the release
+fills in the version). It skips the first three rules above (leftover `next`, top region
+above the latest tag, new keys in the top region) and keeps the stale-translation rule. Regions
+with a `v` prefix and plain ones are both fine. Default off.
 
 ## Development
 
